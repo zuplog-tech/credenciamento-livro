@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Credenciamento - Lançamento do livro</title>
+
+<!-- Biblioteca SheetJS: lê e grava planilhas CSV e Excel. Fica na pasta lib/ para funcionar sem internet. -->
+<script src="lib/xlsx.full.min.js"></script>
+
+<style>
+/* =========================================================
+   IDENTIDADE VISUAL
+   Troque aqui as cores e a fonte pelas da Zuplog.
+   Todo o resto da tela usa estas variáveis.
+   ========================================================= */
+:root {
+  --cor-primaria: #0B2545;   /* cabeçalho */
+  --cor-destaque: #C2410C;   /* botões principais e barra de progresso */
+  --cor-fundo: #F3F5F8;
+  --cor-texto: #1B2433;
+  --cor-suave: #556070;
+  --cor-borda: #DDE3EC;
+  --fonte-interface: "Inter", "Segoe UI", system-ui, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--cor-fundo); color: var(--cor-texto); font-family: var(--fonte-interface); }
+button { font-family: inherit; cursor: pointer; }
+input:focus, button:focus-visible { outline: 3px solid #93B4E0; outline-offset: 1px; }
+
+/* ---------- Cabeçalho ---------- */
+.cabecalho { background: var(--cor-primaria); color: #fff; padding: 16px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.marca { display: flex; align-items: center; gap: 16px; }
+.logo { height: 40px; width: auto; display: block; }
+.titulo { font-size: 18px; font-weight: 700; }
+.subtitulo { font-size: 13px; color: #C9D6EA; }
+.acoes-topo { display: flex; flex-wrap: wrap; gap: 8px; }
+.botao-contorno-claro { height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid rgba(255,255,255,.5); background: transparent; color: #fff; font-size: 14px; font-weight: 600; }
+
+/* ---------- Conteúdo ---------- */
+.conteudo { max-width: 1200px; margin: 0 auto; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; }
+.cartoes { display: flex; flex-wrap: wrap; gap: 16px; }
+.cartao { flex: 1 1 260px; background: #fff; border: 1px solid var(--cor-borda); border-radius: 12px; padding: 20px 24px; }
+.cartao-rotulo { font-size: 13px; color: var(--cor-suave); font-weight: 600; }
+.cartao-valor { font-size: 32px; font-weight: 800; margin-top: 4px; }
+.cartao-valor small { font-size: 18px; color: var(--cor-suave); font-weight: 600; }
+.barra { height: 8px; background: #E6EBF2; border-radius: 4px; margin-top: 12px; overflow: hidden; }
+.barra-preenchida { height: 8px; width: 0; background: var(--cor-destaque); transition: width .3s; }
+
+.linha-busca { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.campo-busca { flex: 999 1 420px; display: flex; flex-direction: column; gap: 6px; }
+.campo-busca label { font-size: 14px; font-weight: 600; }
+.campo-busca input { height: 56px; padding: 0 18px; font-size: 18px; border-radius: 10px; border: 2px solid #C3CCD9; background: #fff; font-family: inherit; }
+.botao-destaque { height: 56px; padding: 0 20px; border-radius: 10px; border: none; background: var(--cor-destaque); color: #fff; font-size: 15px; font-weight: 700; }
+
+/* ---------- Tabela ---------- */
+.caixa-tabela { background: #fff; border: 1px solid var(--cor-borda); border-radius: 12px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; min-width: 720px; }
+thead tr { background: #F7F9FC; text-align: left; color: var(--cor-suave); font-size: 13px; }
+th { padding: 12px 20px; font-weight: 600; }
+td { padding: 12px 20px; border-top: 1px solid #E6EBF2; }
+.col-botao { width: 1%; text-align: center; white-space: nowrap; padding: 8px; }
+.selo { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.selo-impresso { background: #E3F4EA; color: #1E6B3E; }
+.selo-aguardando { background: #EEF1F5; color: #4A5565; }
+.botao-editar { width: 88px; height: 40px; border-radius: 8px; border: 1px solid #C3CCD9; background: #fff; color: var(--cor-texto); font-size: 14px; font-weight: 600; }
+.botao-imprimir { width: 120px; height: 40px; border-radius: 8px; border: none; background: var(--cor-destaque); color: #fff; font-size: 14px; font-weight: 700; }
+.botao-imprimir.reimprimir { background: #E6EBF2; color: var(--cor-texto); }
+.vazio { padding: 32px; text-align: center; color: var(--cor-suave); }
+
+/* ---------- Janela de edição (modal) ---------- */
+.modal-fundo { position: fixed; inset: 0; background: rgba(11,37,69,.55); display: none; align-items: center; justify-content: center; padding: 32px; z-index: 10; }
+.modal-fundo.aberto { display: flex; }
+.modal { width: 100%; max-width: 920px; background: #fff; border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.25); overflow: hidden; max-height: 100%; overflow-y: auto; }
+.modal-topo { padding: 20px 28px; border-bottom: 1px solid #E6EBF2; display: flex; justify-content: space-between; align-items: center; }
+.modal-topo h2 { margin: 0; font-size: 22px; }
+.botao-fechar { width: 44px; height: 44px; border: none; background: transparent; color: var(--cor-suave); border-radius: 8px; font-size: 24px; }
+.aviso { padding: 14px 28px; background: #FFF4E5; color: #7A3E00; font-size: 14px; font-weight: 600; border-bottom: 1px solid #F5D9B0; display: none; }
+.modal-corpo { padding: 28px; display: flex; flex-wrap: wrap; gap: 32px; }
+.formulario { flex: 1 1 320px; display: flex; flex-direction: column; gap: 18px; }
+.campo { display: flex; flex-direction: column; gap: 6px; }
+.campo label { font-size: 14px; font-weight: 600; }
+.campo input { height: 48px; padding: 0 14px; font-size: 16px; border-radius: 8px; border: 2px solid #C3CCD9; font-family: inherit; }
+.previa { flex: 1 1 340px; display: flex; flex-direction: column; gap: 10px; }
+.previa-moldura { background: #EEF1F5; border-radius: 12px; height: 220px; display: flex; align-items: center; justify-content: center; }
+.previa-moldura .etiqueta { transform: scale(1.5); box-shadow: 0 2px 8px rgba(0,0,0,.15); background: #fff; }
+.nota { font-size: 13px; color: var(--cor-suave); }
+.modal-rodape { padding: 18px 28px; border-top: 1px solid #E6EBF2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.botao-neutro { height: 48px; padding: 0 20px; border-radius: 8px; border: 1px solid #C3CCD9; background: #fff; font-size: 15px; font-weight: 600; }
+.botao-salvar { height: 48px; padding: 0 20px; border-radius: 8px; border: 2px solid var(--cor-primaria); background: #fff; color: var(--cor-primaria); font-size: 15px; font-weight: 700; }
+.botao-salvar-imprimir { height: 48px; padding: 0 22px; border-radius: 8px; border: none; background: var(--cor-destaque); color: #fff; font-size: 15px; font-weight: 700; }
+
+/* =========================================================
+   ETIQUETA 60 x 30 mm
+   As medidas em mm são absolutas: valem na tela e na impressão.
+   ========================================================= */
+.etiqueta {
+  width: 60mm; height: 30mm; padding: 2mm;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; overflow: hidden; color: #000;
+  font-family: Arial, Helvetica, sans-serif; /* fonte de sistema, em negrito: imprime bem a 203 DPI */
+}
+.etiqueta-nome { width: 100%; font-weight: 800; font-size: 20pt; line-height: 1.25; white-space: nowrap; overflow: hidden; }
+.etiqueta-linha { width: 60%; border-top: 0.4mm solid #000; margin: 1.5mm 0; }
+.etiqueta-empresa { width: 100%; font-weight: 700; font-size: 11pt; line-height: 1.25; white-space: nowrap; overflow: hidden; }
+
+/* Área usada só para imprimir: fica fora da tela, mas existe para podermos medir o texto */
+#area-impressao { position: fixed; left: -9999px; top: 0; }
+
+@page { size: 60mm 30mm; margin: 0; }
+
+@media print {
+  body { background: #fff; }
+  #app, .modal-fundo { display: none !important; }
+  #area-impressao { position: static; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header class="cabecalho">
+    <div class="marca">
+      <img src="logo-zuplog-negativo.png" alt="Zuplog" class="logo">
+      <div>
+        <div class="titulo">Credenciamento</div>
+        <div class="subtitulo">Lançamento do livro</div>
+      </div>
+    </div>
+    <div class="acoes-topo">
+      <button class="botao-contorno-claro" id="botao-importar">Importar lista (CSV ou Excel)</button>
+      <button class="botao-contorno-claro" id="botao-exportar">Exportar lista</button>
+      <input type="file" id="arquivo-lista" accept=".csv,.xlsx,.xls" hidden>
+    </div>
+  </header>
+
+  <main class="conteudo">
+    <div class="cartoes">
+      <div class="cartao">
+        <div class="cartao-rotulo">Credenciados</div>
+        <div class="cartao-valor"><span id="total-credenciados">0</span> <small>de <span id="total-convidados">0</span></small></div>
+        <div class="barra"><div class="barra-preenchida" id="barra-progresso"></div></div>
+      </div>
+      <div class="cartao">
+        <div class="cartao-rotulo">Aguardando chegada</div>
+        <div class="cartao-valor" id="total-aguardando">0</div>
+      </div>
+      <div class="cartao">
+        <div class="cartao-rotulo">Impressora</div>
+        <div style="font-size:16px;font-weight:700;margin-top:6px">GS-2406T · etiqueta 60 × 30 mm</div>
+      </div>
+    </div>
+
+    <div class="linha-busca">
+      <div class="campo-busca">
+        <label for="busca">Buscar convidado</label>
+        <input id="busca" type="search" placeholder="Digite nome, sobrenome ou empresa" autocomplete="off">
+      </div>
+      <button class="botao-destaque" id="botao-adicionar">+ Adicionar convidado</button>
+    </div>
+
+    <div class="caixa-tabela">
+      <table>
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th>Sobrenome</th>
+            <th>Empresa</th>
+            <th>Situação</th>
+            <th class="col-botao">Editar</th>
+            <th class="col-botao" style="padding-right:20px">Etiqueta</th>
+          </tr>
+        </thead>
+        <tbody id="corpo-tabela"></tbody>
+      </table>
+      <div class="vazio" id="mensagem-vazia" hidden></div>
+    </div>
+  </main>
+</div>
+
+<!-- Janela de edição / novo convidado -->
+<div class="modal-fundo" id="modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+    <div class="modal-topo">
+      <h2 id="modal-titulo">Editar convidado</h2>
+      <button class="botao-fechar" id="botao-fechar" aria-label="Fechar">&times;</button>
+    </div>
+    <div class="aviso" id="modal-aviso"></div>
+    <div class="modal-corpo">
+      <div class="formulario">
+        <div class="campo"><label for="campo-nome">Nome</label><input id="campo-nome" type="text"></div>
+        <div class="campo"><label for="campo-sobrenome">Sobrenome</label><input id="campo-sobrenome" type="text"></div>
+        <div class="campo"><label for="campo-empresa">Empresa</label><input id="campo-empresa" type="text"></div>
+      </div>
+      <div class="previa">
+        <div style="font-size:14px;font-weight:600">Prévia da etiqueta · 60 × 30 mm</div>
+        <div class="previa-moldura">
+          <div class="etiqueta" id="etiqueta-previa">
+            <div class="etiqueta-nome"></div>
+            <div class="etiqueta-linha"></div>
+            <div class="etiqueta-empresa"></div>
+          </div>
+        </div>
+        <div class="nota">Na etiqueta sai só o primeiro nome e o último sobrenome. A lista guarda o nome completo.</div>
+      </div>
+    </div>
+    <div class="modal-rodape">
+      <button class="botao-neutro" id="botao-cancelar">Cancelar</button>
+      <button class="botao-salvar" id="botao-salvar">Salvar</button>
+      <button class="botao-salvar-imprimir" id="botao-salvar-imprimir">Salvar e imprimir</button>
+    </div>
+  </div>
+</div>
+
+<!-- O que de fato vai para a impressora -->
+<div id="area-impressao">
+  <div class="etiqueta" id="etiqueta-impressao">
+    <div class="etiqueta-nome"></div>
+    <div class="etiqueta-linha"></div>
+    <div class="etiqueta-empresa"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   DADOS
+   ========================================================= */
+const CHAVE_ARMAZENAMENTO = 'credenciamento_lancamento_livro';
+const SUFIXOS = ['filho', 'filha', 'junior', 'júnior', 'jr', 'jr.', 'neto', 'neta', 'sobrinho', 'segundo', 'terceiro'];
+
+let convidados = [];      // lista principal: { id, nome, sobrenome, empresa, impresso, hora, origem, editado }
+let idEmEdicao = null;    // null = adicionando um convidado novo
+
+const el = (id) => document.getElementById(id);
+
+
+/* Carrega a lista salva no navegador (localStorage), se existir. */
+function carregarDados() {
+  try {
+    const salvo = localStorage.getItem(CHAVE_ARMAZENAMENTO);
+    convidados = salvo ? JSON.parse(salvo) : [];
+  } catch (erro) {
+    console.error('Não foi possível ler os dados salvos:', erro);
+    convidados = [];
+  }
+}
+
+
+/* Grava a lista no navegador. É chamada a cada mudança, para não perder nada se a página fechar. */
+function salvarDados() {
+  try {
+    localStorage.setItem(CHAVE_ARMAZENAMENTO, JSON.stringify(convidados));
+  } catch (erro) {
+    console.error('Não foi possível salvar os dados:', erro);
+  }
+}
+
+
+/* Gera um identificador único para cada convidado. */
+function novoId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+
+/* Devolve a hora atual no formato 19:05. */
+function horaAtual() {
+  const agora = new Date();
+  return String(agora.getHours()).padStart(2, '0') + ':' + String(agora.getMinutes()).padStart(2, '0');
+}
+
+
+/* Deixa o texto em minúsculas e sem acentos, para a busca achar "joao" em "João". */
+function normalizar(texto) {
+  return String(texto || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
+}
+
+
+/* Monta o nome que vai na etiqueta: primeiro nome + último sobrenome.
+   Se o último sobrenome for "Filho", "Júnior" etc., mantém a palavra anterior junto (ex.: "Silva Filho"). */
+function nomeEtiqueta(convidado) {
+  const primeiroNome = String(convidado.nome || '').trim().split(/\s+/)[0] || '';
+  const partes = String(convidado.sobrenome || '').trim().split(/\s+/).filter(Boolean);
+  let ultimoSobrenome = partes.length ? partes[partes.length - 1] : '';
+  if (partes.length > 1 && SUFIXOS.includes(ultimoSobrenome.toLowerCase())) {
+    ultimoSobrenome = partes[partes.length - 2] + ' ' + ultimoSobrenome;
+  }
+  return (primeiroNome + ' ' + ultimoSobrenome).trim();
+}
+
+
+/* =========================================================
+   IMPORTAR E EXPORTAR
+   ========================================================= */
+
+/* Lê o arquivo escolhido (CSV ou Excel) e devolve as linhas como uma tabela (lista de listas).
+   No CSV tenta UTF-8; se aparecerem caracteres estranhos, relê no padrão do Excel brasileiro (Windows-1252). */
+async function lerArquivo(arquivo) {
+  const extensao = arquivo.name.split('.').pop().toLowerCase();
+  const conteudo = await arquivo.arrayBuffer();
+  let livro;
+  if (extensao === 'csv') {
+    let texto = new TextDecoder('utf-8').decode(conteudo);
+    if (texto.includes('�')) texto = new TextDecoder('windows-1252').decode(conteudo);
+    livro = XLSX.read(texto, { type: 'string' });
+  } else {
+    livro = XLSX.read(conteudo, { type: 'array' });
+  }
+  const planilha = livro.Sheets[livro.SheetNames[0]];
+  return XLSX.utils.sheet_to_json(planilha, { header: 1, defval: '', raw: false });
+}
+
+
+/* Converte as linhas da planilha em convidados.
+   Procura as colunas "nome", "sobrenome" e "empresa" no cabeçalho; se não houver cabeçalho, usa as 3 primeiras colunas. */
+function linhasParaConvidados(linhas) {
+  if (!linhas.length) return [];
+  const cabecalho = linhas[0].map(normalizar);
+  let colNome = cabecalho.indexOf('nome');
+  let colSobrenome = cabecalho.indexOf('sobrenome');
+  let colEmpresa = cabecalho.indexOf('empresa');
+  let inicio = 1;
+
+  if (colNome === -1) {           // planilha sem cabeçalho
+    colNome = 0; colSobrenome = 1; colEmpresa = 2; inicio = 0;
+  }
+
+  const lista = [];
+  for (let i = inicio; i < linhas.length; i++) {
+    const linha = linhas[i];
+    const nome = String(linha[colNome] ?? '').trim();
+    const sobrenome = colSobrenome >= 0 ? String(linha[colSobrenome] ?? '').trim() : '';
+    const empresa = colEmpresa >= 0 ? String(linha[colEmpresa] ?? '').trim() : '';
+    if (!nome && !sobrenome) continue;   // pula linhas vazias
+    lista.push({ id: novoId(), nome, sobrenome, empresa, impresso: false, hora: '', origem: 'Lista', editado: false });
+  }
+  return lista;
+}
+
+
+/* Trata o clique em "Importar lista": lê o arquivo, confirma se vai substituir a lista atual e atualiza a tela. */
+async function importarLista(evento) {
+  const arquivo = evento.target.files[0];
+  evento.target.value = '';           // permite escolher o mesmo arquivo de novo depois
+  if (!arquivo) return;
+
+  try {
+    const novos = linhasParaConvidados(await lerArquivo(arquivo));
+    if (!novos.length) {
+      alert('Não encontrei convidados nesse arquivo. Confira se há as colunas Nome, Sobrenome e Empresa.');
+      return;
+    }
+    if (convidados.length && !confirm(`Isso vai substituir a lista atual (${convidados.length} convidados, incluindo quem já foi credenciado) por ${novos.length} convidados do arquivo. Continuar?`)) {
+      return;
+    }
+    convidados = novos;
+    salvarDados();
+    renderizarTabela();
+  } catch (erro) {
+    console.error(erro);
+    alert('Não consegui ler o arquivo. Use CSV ou Excel (.xlsx).');
+  }
+}
+
+
+/* Gera a planilha Excel com a lista corrigida e quem compareceu. */
+function exportarLista() {
+  if (!convidados.length) { alert('A lista está vazia.'); return; }
+  const linhas = convidados.map((c) => ({
+    'Nome': c.nome,
+    'Sobrenome': c.sobrenome,
+    'Empresa': c.empresa,
+    'Situação': c.impresso ? 'Credenciado' : 'Não compareceu',
+    'Horário': c.hora,
+    'Origem': c.origem,
+    'Editado no evento': c.editado ? 'Sim' : 'Não'
+  }));
+  const planilha = XLSX.utils.json_to_sheet(linhas);
+  const livro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(livro, planilha, 'Credenciamento');
+  XLSX.writeFile(livro, 'credenciamento-lancamento-livro.xlsx');
+}
+
+
+/* =========================================================
+   TELA PRINCIPAL
+   ========================================================= */
+
+/* Atualiza os cartões do topo: credenciados, total e aguardando. */
+function atualizarContadores() {
+  const total = convidados.length;
+  const credenciados = convidados.filter((c) => c.impresso).length;
+  el('total-credenciados').textContent = credenciados;
+  el('total-convidados').textContent = total;
+  el('total-aguardando').textContent = total - credenciados;
+  el('barra-progresso').style.width = total ? (credenciados / total * 100) + '%' : '0';
+}
+
+
+/* Cria um elemento HTML com texto. Usamos textContent (e não innerHTML) para que um nome
+   vindo da planilha nunca seja interpretado como código. */
+function criar(tag, texto, classe) {
+  const elemento = document.createElement(tag);
+  if (texto !== undefined) elemento.textContent = texto;
+  if (classe) elemento.className = classe;
+  return elemento;
+}
+
+
+/* Desenha a tabela de convidados, aplicando o filtro da busca. */
+function renderizarTabela() {
+  const termo = normalizar(el('busca').value);
+  const corpo = el('corpo-tabela');
+  corpo.replaceChildren();
+
+  const filtrados = convidados
+    .filter((c) => !termo || normalizar(`${c.nome} ${c.sobrenome} ${c.empresa}`).includes(termo))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+
+  for (const c of filtrados) {
+    const linha = document.createElement('tr');
+    linha.append(
+      criar('td', c.nome),
+      criar('td', c.sobrenome),
+      criar('td', c.empresa || '(sem empresa)')
+    );
+
+    const situacao = criar('td');
+    situacao.append(c.impresso
+      ? criar('span', `Impresso ${c.hora}`, 'selo selo-impresso')
+      : criar('span', 'Aguardando', 'selo selo-aguardando'));
+    linha.append(situacao);
+
+    const tdEditar = criar('td', undefined, 'col-botao');
+    const botaoEditar = criar('button', 'Editar', 'botao-editar');
+    botaoEditar.addEventListener('click', () => abrirModal(c.id));
+    tdEditar.append(botaoEditar);
+
+    const tdImprimir = criar('td', undefined, 'col-botao');
+    tdImprimir.style.paddingRight = '20px';
+    const botaoImprimir = criar('button', c.impresso ? 'Reimprimir' : 'Imprimir', 'botao-imprimir' + (c.impresso ? ' reimprimir' : ''));
+    botaoImprimir.addEventListener('click', () => imprimirConvidado(c.id));
+    tdImprimir.append(botaoImprimir);
+
+    linha.append(tdEditar, tdImprimir);
+    corpo.append(linha);
+  }
+
+  const mensagem = el('mensagem-vazia');
+  if (!convidados.length) {
+    mensagem.textContent = 'Nenhuma lista carregada. Clique em "Importar lista" para começar.';
+    mensagem.hidden = false;
+  } else if (!filtrados.length) {
+    mensagem.textContent = 'Nenhum convidado encontrado. Use "Adicionar convidado" para incluir quem não está na lista.';
+    mensagem.hidden = false;
+  } else {
+    mensagem.hidden = true;
+  }
+
+  atualizarContadores();
+}
+
+
+/* =========================================================
+   ETIQUETA E IMPRESSÃO
+   ========================================================= */
+
+/* Diminui a fonte de um texto até caber na largura da etiqueta.
+   Se chegar no tamanho mínimo e ainda não couber, deixa quebrar em duas linhas. */
+function ajustarTexto(elemento, tamanhoMaximo, tamanhoMinimo) {
+  elemento.style.whiteSpace = 'nowrap';
+  let tamanho = tamanhoMaximo;
+  elemento.style.fontSize = tamanho + 'pt';
+  while (elemento.scrollWidth > elemento.clientWidth && tamanho > tamanhoMinimo) {
+    tamanho -= 0.5;
+    elemento.style.fontSize = tamanho + 'pt';
+  }
+  if (elemento.scrollWidth > elemento.clientWidth) {
+    elemento.style.whiteSpace = 'normal';
+  }
+}
+
+
+/* Preenche uma etiqueta (a da prévia ou a da impressão) com os dados do convidado e ajusta as fontes. */
+function preencherEtiqueta(etiqueta, convidado) {
+  const nome = etiqueta.querySelector('.etiqueta-nome');
+  const linha = etiqueta.querySelector('.etiqueta-linha');
+  const empresa = etiqueta.querySelector('.etiqueta-empresa');
+
+  nome.textContent = nomeEtiqueta(convidado);
+  empresa.textContent = convidado.empresa || '';
+  linha.style.display = convidado.empresa ? '' : 'none';   // sem empresa, some a linha divisória
+
+  ajustarTexto(nome, 20, 14);
+  ajustarTexto(empresa, 11, 8);
+}
+
+
+/* Imprime a etiqueta de um convidado e marca como credenciado.
+   Se já foi impresso, pede confirmação antes. */
+function imprimirConvidado(id) {
+  const convidado = convidados.find((c) => c.id === id);
+  if (!convidado) return;
+
+  if (convidado.impresso && !confirm(`A etiqueta de ${nomeEtiqueta(convidado)} já foi impressa às ${convidado.hora}. Imprimir outra?`)) {
+    return;
+  }
+
+  preencherEtiqueta(el('etiqueta-impressao'), convidado);
+  window.print();
+
+  if (!convidado.impresso) {
+    convidado.impresso = true;
+    convidado.hora = horaAtual();
+  }
+  salvarDados();
+
+  // Prepara a tela para o próximo convidado
+  el('busca').value = '';
+  renderizarTabela();
+  el('busca').focus();
+}
+
+
+/* =========================================================
+   JANELA DE EDIÇÃO
+   ========================================================= */
+
+/* Abre a janela para editar um convidado (id) ou para adicionar um novo (sem id). */
+function abrirModal(id) {
+  idEmEdicao = id || null;
+  const convidado = convidados.find((c) => c.id === id);
+
+  el('modal-titulo').textContent = convidado ? 'Editar convidado' : 'Adicionar convidado';
+  el('campo-nome').value = convidado ? convidado.nome : '';
+  el('campo-sobrenome').value = convidado ? convidado.sobrenome : '';
+  el('campo-empresa').value = convidado ? convidado.empresa : '';
+
+  const aviso = el('modal-aviso');
+  if (convidado && convidado.impresso) {
+    aviso.textContent = `Atenção: a etiqueta desta pessoa já foi impressa às ${convidado.hora}. Imprimir de novo gera uma segunda etiqueta.`;
+    aviso.style.display = 'block';
+  } else {
+    aviso.style.display = 'none';
+  }
+
+  el('modal').classList.add('aberto');
+  atualizarPrevia();
+  el('campo-nome').focus();
+}
+
+
+/* Fecha a janela de edição sem salvar. */
+function fecharModal() {
+  el('modal').classList.remove('aberto');
+  idEmEdicao = null;
+  el('busca').focus();
+}
+
+
+/* Lê os campos do formulário e devolve um objeto com nome, sobrenome e empresa. */
+function lerFormulario() {
+  return {
+    nome: el('campo-nome').value.trim(),
+    sobrenome: el('campo-sobrenome').value.trim(),
+    empresa: el('campo-empresa').value.trim()
+  };
+}
+
+
+/* Atualiza a prévia da etiqueta enquanto o usuário digita. */
+function atualizarPrevia() {
+  preencherEtiqueta(el('etiqueta-previa'), lerFormulario());
+}
+
+
+/* Salva o convidado (editado ou novo). Se "imprimir" for true, já imprime em seguida. */
+function salvarModal(imprimir) {
+  const dados = lerFormulario();
+  if (!dados.nome) {
+    alert('Preencha pelo menos o nome.');
+    el('campo-nome').focus();
+    return;
+  }
+
+  let id = idEmEdicao;
+  if (id) {
+    const convidado = convidados.find((c) => c.id === id);
+    const mudou = convidado.nome !== dados.nome || convidado.sobrenome !== dados.sobrenome || convidado.empresa !== dados.empresa;
+    Object.assign(convidado, dados);
+    if (mudou) convidado.editado = true;
+  } else {
+    id = novoId();
+    convidados.push({ id, ...dados, impresso: false, hora: '', origem: 'Adicionado no evento', editado: false });
+  }
+
+  salvarDados();
+  el('modal').classList.remove('aberto');
+  idEmEdicao = null;
+  renderizarTabela();
+
+  if (imprimir) imprimirConvidado(id);
+}
+
+
+/* =========================================================
+   LIGAÇÃO DOS BOTÕES E INÍCIO
+   ========================================================= */
+
+/* Conecta cada botão e campo à sua função e desenha a tela pela primeira vez. */
+function iniciar() {
+  carregarDados();
+
+  el('botao-importar').addEventListener('click', () => el('arquivo-lista').click());
+  el('arquivo-lista').addEventListener('change', importarLista);
+  el('botao-exportar').addEventListener('click', exportarLista);
+  el('botao-adicionar').addEventListener('click', () => abrirModal());
+  el('busca').addEventListener('input', renderizarTabela);
+
+  el('botao-fechar').addEventListener('click', fecharModal);
+  el('botao-cancelar').addEventListener('click', fecharModal);
+  el('botao-salvar').addEventListener('click', () => salvarModal(false));
+  el('botao-salvar-imprimir').addEventListener('click', () => salvarModal(true));
+  ['campo-nome', 'campo-sobrenome', 'campo-empresa'].forEach((id) => el(id).addEventListener('input', atualizarPrevia));
+
+  document.addEventListener('keydown', (evento) => {
+    if (evento.key === 'Escape' && el('modal').classList.contains('aberto')) fecharModal();
+  });
+
+  renderizarTabela();
+  el('busca').focus();
+}
+
+iniciar();
+</script>
+</body>
+</html>
