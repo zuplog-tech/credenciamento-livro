@@ -89,6 +89,17 @@ td { padding: 12px 20px; border-top: 1px solid #E6EBF2; }
 .modal-rodape { padding: 18px 28px; border-top: 1px solid #E6EBF2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
 .botao-neutro { height: 48px; padding: 0 20px; border-radius: 8px; border: 1px solid #C3CCD9; background: #fff; font-size: 15px; font-weight: 600; }
 .botao-salvar { height: 48px; padding: 0 20px; border-radius: 8px; border: 2px solid var(--cor-primaria); background: #fff; color: var(--cor-primaria); font-size: 15px; font-weight: 700; }
+.selo-repetido { background: #FFF4E5; color: #7A3E00; margin-left: 6px; }
+.ingresso { display: block; font-size: 12px; color: var(--cor-suave); font-weight: 400; margin-top: 2px; }
+
+/* ---------- Janela de mapeamento de colunas ---------- */
+.mapa-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.campo select { height: 48px; padding: 0 12px; font-size: 15px; border-radius: 8px; border: 2px solid #C3CCD9; font-family: inherit; background: #fff; }
+.campo-linha input { width: 120px; }
+.tabela-previa { width: 100%; min-width: 0; font-size: 14px; border: 1px solid var(--cor-borda); border-radius: 8px; }
+.tabela-previa td, .tabela-previa th { padding: 8px 12px; }
+.botao-salvar-imprimir:disabled { opacity: .5; cursor: not-allowed; }
+.aviso-mapa { color: #9A1C1C; font-weight: 600; font-size: 14px; }
 .botao-salvar-imprimir { height: 48px; padding: 0 22px; border-radius: 8px; border: none; background: var(--cor-destaque); color: #fff; font-size: 15px; font-weight: 700; }
 
 /* =========================================================
@@ -122,7 +133,7 @@ td { padding: 12px 20px; border-top: 1px solid #E6EBF2; }
 <div id="app">
   <header class="cabecalho">
     <div class="marca">
-      <img src="logo-zuplog-negativo.png" alt="Zuplog" class="logo">
+      <img src="img/logo-zuplog.png" alt="Zuplog" class="logo">
       <div>
         <div class="titulo">Credenciamento</div>
         <div class="subtitulo">Lançamento do livro</div>
@@ -155,7 +166,7 @@ td { padding: 12px 20px; border-top: 1px solid #E6EBF2; }
     <div class="linha-busca">
       <div class="campo-busca">
         <label for="busca">Buscar convidado</label>
-        <input id="busca" type="search" placeholder="Digite nome, sobrenome ou empresa" autocomplete="off">
+        <input id="busca" type="search" placeholder="Digite nome, sobrenome, empresa ou nº do ingresso" autocomplete="off">
       </div>
       <button class="botao-destaque" id="botao-adicionar">+ Adicionar convidado</button>
     </div>
@@ -213,6 +224,46 @@ td { padding: 12px 20px; border-top: 1px solid #E6EBF2; }
   </div>
 </div>
 
+<!-- Janela de mapeamento de colunas (abre ao importar uma planilha) -->
+<div class="modal-fundo" id="modal-mapa">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mapa-titulo">
+    <div class="modal-topo">
+      <div>
+        <h2 id="mapa-titulo">Conferir colunas da planilha</h2>
+        <div class="nota" id="mapa-arquivo"></div>
+      </div>
+      <button class="botao-fechar" id="mapa-fechar" aria-label="Fechar">&times;</button>
+    </div>
+    <div class="modal-corpo" style="flex-direction: column; gap: 22px">
+      <div class="campo campo-linha">
+        <label for="mapa-linha">Cabeçalho na linha</label>
+        <input id="mapa-linha" type="number" min="1">
+      </div>
+      <div class="mapa-grade">
+        <div class="campo"><label for="mapa-nome">Nome (obrigatório)</label><select id="mapa-nome"></select></div>
+        <div class="campo"><label for="mapa-sobrenome">Sobrenome</label><select id="mapa-sobrenome"></select></div>
+        <div class="campo"><label for="mapa-empresa">Empresa</label><select id="mapa-empresa"></select></div>
+        <div class="campo"><label for="mapa-ingresso">Nº do ingresso</label><select id="mapa-ingresso"></select></div>
+      </div>
+      <div class="aviso-mapa" id="mapa-aviso" hidden></div>
+      <div>
+        <div style="font-size:14px;font-weight:600;margin-bottom:8px">Prévia das 3 primeiras pessoas</div>
+        <div style="overflow-x:auto">
+          <table class="tabela-previa">
+            <thead><tr><th>Nome</th><th>Sobrenome</th><th>Empresa</th><th>Nº ingresso</th><th>Na etiqueta</th></tr></thead>
+            <tbody id="mapa-previa"></tbody>
+          </table>
+        </div>
+        <div class="nota" style="margin-top:8px">Só as colunas escolhidas acima são importadas. As demais informações da planilha são descartadas.</div>
+      </div>
+    </div>
+    <div class="modal-rodape">
+      <button class="botao-neutro" id="mapa-cancelar">Cancelar</button>
+      <button class="botao-salvar-imprimir" id="mapa-importar">Importar</button>
+    </div>
+  </div>
+</div>
+
 <!-- O que de fato vai para a impressora -->
 <div id="area-impressao">
   <div class="etiqueta" id="etiqueta-impressao">
@@ -227,9 +278,11 @@ td { padding: 12px 20px; border-top: 1px solid #E6EBF2; }
    DADOS
    ========================================================= */
 const CHAVE_ARMAZENAMENTO = 'credenciamento_lancamento_livro';
+const PARTICULAS = ['da', 'das', 'de', 'do', 'dos', 'e', 'di', 'du', 'del'];
 const SUFIXOS = ['filho', 'filha', 'junior', 'júnior', 'jr', 'jr.', 'neto', 'neta', 'sobrinho', 'segundo', 'terceiro'];
 
-let convidados = [];      // lista principal: { id, nome, sobrenome, empresa, impresso, hora, origem, editado }
+let convidados = [];      // lista principal: { id, nome, sobrenome, empresa, ingresso, impresso, hora, origem, editado }
+let importacao = null;    // planilha lida, aguardando a confirmação na janela de mapeamento: { nomeArquivo, linhas }
 let idEmEdicao = null;    // null = adicionando um convidado novo
 
 const el = (id) => document.getElementById(id);
@@ -276,6 +329,33 @@ function normalizar(texto) {
 }
 
 
+/* Padroniza um nome: "CRISTIANO PROENÇA DEITOS" vira "Cristiano Proença Deitos".
+   As partículas (da, de, dos...) ficam em minúsculo. Só mexe em textos que estão TODO em maiúsculas ou TODO em
+   minúsculas: um nome já escrito com cuidado, como "McDonald", é mantido como veio.
+   Use ehSobrenome = true no sobrenome: "DOS SANTOS" vira "dos Santos" (partícula no início também fica minúscula). */
+function formatarNome(texto, ehSobrenome = false) {
+  const limpo = String(texto || '').trim().replace(/\s+/g, ' ');
+  if (limpo !== limpo.toUpperCase() && limpo !== limpo.toLowerCase()) return limpo;
+  return limpo.toLowerCase().split(' ').map((palavra, posicao) => {
+    if ((posicao > 0 || ehSobrenome) && PARTICULAS.includes(palavra)) return palavra;
+    return palavra.split('-').map((parte) => parte.charAt(0).toUpperCase() + parte.slice(1)).join('-');
+  }).join(' ');
+}
+
+
+/* Converte o número de uma coluna (0, 1, 2...) na letra usada pelo Excel (A, B, C... Z, AA, AB...). */
+function letraColuna(indice) {
+  let letra = '';
+  let numero = indice + 1;
+  while (numero > 0) {
+    const resto = (numero - 1) % 26;
+    letra = String.fromCharCode(65 + resto) + letra;
+    numero = Math.floor((numero - 1) / 26);
+  }
+  return letra;
+}
+
+
 /* Monta o nome que vai na etiqueta: primeiro nome + último sobrenome.
    Se o último sobrenome for "Filho", "Júnior" etc., mantém a palavra anterior junto (ex.: "Silva Filho"). */
 function nomeEtiqueta(convidado) {
@@ -293,6 +373,23 @@ function nomeEtiqueta(convidado) {
    IMPORTAR E EXPORTAR
    ========================================================= */
 
+
+/* Recalcula o "tamanho" da planilha (a propriedade !ref) a partir das células que realmente existem.
+   Alguns sistemas de ingresso exportam o Excel dizendo que a planilha vai só até a coluna A; sem esta
+   correção, a biblioteca obedece essa informação errada e ignora todas as outras colunas. */
+function corrigirIntervalo(planilha) {
+  const intervalo = { s: { r: Infinity, c: Infinity }, e: { r: 0, c: 0 } };
+  for (const endereco of Object.keys(planilha)) {
+    if (endereco.startsWith('!')) continue;          // chaves com "!" são configurações, não células
+    const celula = XLSX.utils.decode_cell(endereco); // "Y8" vira { r: 7, c: 24 }
+    intervalo.s.r = Math.min(intervalo.s.r, celula.r);
+    intervalo.s.c = Math.min(intervalo.s.c, celula.c);
+    intervalo.e.r = Math.max(intervalo.e.r, celula.r);
+    intervalo.e.c = Math.max(intervalo.e.c, celula.c);
+  }
+  if (intervalo.s.r !== Infinity) planilha['!ref'] = XLSX.utils.encode_range(intervalo);
+}
+
 /* Lê o arquivo escolhido (CSV ou Excel) e devolve as linhas como uma tabela (lista de listas).
    No CSV tenta UTF-8; se aparecerem caracteres estranhos, relê no padrão do Excel brasileiro (Windows-1252). */
 async function lerArquivo(arquivo) {
@@ -307,59 +404,180 @@ async function lerArquivo(arquivo) {
     livro = XLSX.read(conteudo, { type: 'array' });
   }
   const planilha = livro.Sheets[livro.SheetNames[0]];
+  corrigirIntervalo(planilha);
   return XLSX.utils.sheet_to_json(planilha, { header: 1, defval: '', raw: false });
 }
 
 
-/* Converte as linhas da planilha em convidados.
-   Procura as colunas "nome", "sobrenome" e "empresa" no cabeçalho; se não houver cabeçalho, usa as 3 primeiras colunas. */
-function linhasParaConvidados(linhas) {
-  if (!linhas.length) return [];
-  const cabecalho = linhas[0].map(normalizar);
-  let colNome = cabecalho.indexOf('nome');
-  let colSobrenome = cabecalho.indexOf('sobrenome');
-  let colEmpresa = cabecalho.indexOf('empresa');
-  let inicio = 1;
-
-  if (colNome === -1) {           // planilha sem cabeçalho
-    colNome = 0; colSobrenome = 1; colEmpresa = 2; inicio = 0;
+/* Procura a linha do cabeçalho nas primeiras 30 linhas: a primeira que tiver "nome" e "sobrenome".
+   Se não achar, usa a linha com mais células preenchidas. Devolve o índice (0 = linha 1 do Excel). */
+function detectarCabecalho(linhas) {
+  const limite = Math.min(linhas.length, 30);
+  for (let i = 0; i < limite; i++) {
+    const celulas = linhas[i].map(normalizar);
+    if (celulas.includes('nome') && celulas.some((c) => c.includes('sobrenome'))) return i;
   }
-
-  const lista = [];
-  for (let i = inicio; i < linhas.length; i++) {
-    const linha = linhas[i];
-    const nome = String(linha[colNome] ?? '').trim();
-    const sobrenome = colSobrenome >= 0 ? String(linha[colSobrenome] ?? '').trim() : '';
-    const empresa = colEmpresa >= 0 ? String(linha[colEmpresa] ?? '').trim() : '';
-    if (!nome && !sobrenome) continue;   // pula linhas vazias
-    lista.push({ id: novoId(), nome, sobrenome, empresa, impresso: false, hora: '', origem: 'Lista', editado: false });
+  let melhor = 0;
+  let maiorQuantidade = -1;
+  for (let i = 0; i < limite; i++) {
+    const preenchidas = linhas[i].filter((c) => String(c).trim()).length;
+    if (preenchidas > maiorQuantidade) { maiorQuantidade = preenchidas; melhor = i; }
   }
-  return lista;
+  return melhor;
 }
 
 
-/* Trata o clique em "Importar lista": lê o arquivo, confirma se vai substituir a lista atual e atualiza a tela. */
+/* Sugere qual coluna é cada campo, olhando os títulos do cabeçalho.
+   A empresa é procurada PRIMEIRO, porque "NOME DA EMPRESA" também contém a palavra "nome".
+   Devolve os índices das colunas (-1 = não encontrada). */
+function sugerirColunas(cabecalho) {
+  const titulos = cabecalho.map(normalizar);
+  const usadas = new Set();
+
+  // Procura a primeira coluna ainda não usada cujo título passe no teste
+  const procurar = (teste) => {
+    const indice = titulos.findIndex((titulo, i) => titulo && !usadas.has(i) && teste(titulo));
+    if (indice >= 0) usadas.add(indice);
+    return indice;
+  };
+
+  const empresa = procurar((t) => t.includes('empresa') || t.includes('companhia') || t.includes('organizacao'));
+  const ingresso = procurar((t) => (t.includes('ingresso') || t.includes('ticket') || t.includes('codigo')) && !t.includes('tipo'));
+  let sobrenome = procurar((t) => t === 'sobrenome');
+  if (sobrenome < 0) sobrenome = procurar((t) => t.includes('sobrenome') || t.includes('ultimo nome'));
+  let nome = procurar((t) => t === 'nome' || t === 'primeiro nome');
+  if (nome < 0) nome = procurar((t) => t.includes('nome'));
+
+  return { nome, sobrenome, empresa, ingresso };
+}
+
+
+/* Trata a escolha do arquivo em "Importar lista": lê a planilha e abre a janela de mapeamento. */
 async function importarLista(evento) {
   const arquivo = evento.target.files[0];
   evento.target.value = '';           // permite escolher o mesmo arquivo de novo depois
   if (!arquivo) return;
 
   try {
-    const novos = linhasParaConvidados(await lerArquivo(arquivo));
-    if (!novos.length) {
-      alert('Não encontrei convidados nesse arquivo. Confira se há as colunas Nome, Sobrenome e Empresa.');
-      return;
-    }
-    if (convidados.length && !confirm(`Isso vai substituir a lista atual (${convidados.length} convidados, incluindo quem já foi credenciado) por ${novos.length} convidados do arquivo. Continuar?`)) {
-      return;
-    }
-    convidados = novos;
-    salvarDados();
-    renderizarTabela();
+    const linhas = await lerArquivo(arquivo);
+    if (!linhas.length) { alert('A planilha está vazia.'); return; }
+    importacao = { nomeArquivo: arquivo.name, linhas };
+    abrirMapeamento();
   } catch (erro) {
     console.error(erro);
     alert('Não consegui ler o arquivo. Use CSV ou Excel (.xlsx).');
   }
+}
+
+
+/* Abre a janela de mapeamento, já com a linha do cabeçalho e as colunas sugeridas. */
+function abrirMapeamento() {
+  el('mapa-arquivo').textContent = importacao.nomeArquivo;
+  const linhaCabecalho = detectarCabecalho(importacao.linhas);
+  el('mapa-linha').max = importacao.linhas.length;
+  el('mapa-linha').value = linhaCabecalho + 1;     // na tela, a contagem começa em 1, como no Excel
+  montarOpcoesColunas();
+  el('modal-mapa').classList.add('aberto');
+}
+
+
+/* Preenche as 4 caixas de seleção com os títulos da linha de cabeçalho e marca as sugestões. */
+function montarOpcoesColunas() {
+  const indiceCabecalho = Number(el('mapa-linha').value) - 1;
+  const cabecalho = importacao.linhas[indiceCabecalho] || [];
+  const sugestao = sugerirColunas(cabecalho);
+
+  for (const campo of ['nome', 'sobrenome', 'empresa', 'ingresso']) {
+    const caixa = el('mapa-' + campo);
+    caixa.replaceChildren(new Option('(não usar)', '-1'));
+    cabecalho.forEach((titulo, i) => {
+      if (String(titulo).trim()) caixa.append(new Option(`${letraColuna(i)} · ${titulo}`, String(i)));
+    });
+    caixa.value = String(sugestao[campo]);
+  }
+  atualizarPreviaMapeamento();
+}
+
+
+/* Lê as escolhas da janela de mapeamento. */
+function lerMapeamento() {
+  return {
+    cabecalho: Number(el('mapa-linha').value) - 1,
+    nome: Number(el('mapa-nome').value),
+    sobrenome: Number(el('mapa-sobrenome').value),
+    empresa: Number(el('mapa-empresa').value),
+    ingresso: Number(el('mapa-ingresso').value)
+  };
+}
+
+
+/* Converte as linhas da planilha em convidados, usando o mapeamento escolhido.
+   Lê só as colunas escolhidas, padroniza nome e sobrenome e pula as linhas vazias. */
+function linhasParaConvidados(linhas, mapa) {
+  const valor = (linha, coluna) => (coluna >= 0 ? String(linha[coluna] ?? '').trim() : '');
+  const lista = [];
+  for (let i = mapa.cabecalho + 1; i < linhas.length; i++) {
+    const linha = linhas[i];
+    const nome = formatarNome(valor(linha, mapa.nome));
+    const sobrenome = formatarNome(valor(linha, mapa.sobrenome), true);
+    if (!nome && !sobrenome) continue;
+    lista.push({
+      id: novoId(), nome, sobrenome,
+      empresa: valor(linha, mapa.empresa),
+      ingresso: valor(linha, mapa.ingresso),
+      impresso: false, hora: '', origem: 'Lista', editado: false
+    });
+  }
+  return lista;
+}
+
+
+/* Atualiza a prévia, o aviso e o texto do botão sempre que uma escolha muda. */
+function atualizarPreviaMapeamento() {
+  const mapa = lerMapeamento();
+  const convidadosPrevia = mapa.nome >= 0 ? linhasParaConvidados(importacao.linhas, mapa) : [];
+  const corpo = el('mapa-previa');
+  corpo.replaceChildren();
+
+  for (const c of convidadosPrevia.slice(0, 3)) {
+    const linha = document.createElement('tr');
+    linha.append(criar('td', c.nome), criar('td', c.sobrenome), criar('td', c.empresa), criar('td', c.ingresso), criar('td', nomeEtiqueta(c)));
+    corpo.append(linha);
+  }
+
+  const aviso = el('mapa-aviso');
+  const botao = el('mapa-importar');
+  if (mapa.nome < 0) {
+    aviso.textContent = 'Escolha qual coluna é o Nome.';
+    aviso.hidden = false;
+    botao.disabled = true;
+    botao.textContent = 'Importar';
+  } else {
+    aviso.hidden = true;
+    botao.disabled = !convidadosPrevia.length;
+    botao.textContent = `Importar ${convidadosPrevia.length} convidados`;
+  }
+}
+
+
+/* Confirma a importação: substitui a lista atual (com confirmação) e fecha a janela. */
+function confirmarImportacao() {
+  const novos = linhasParaConvidados(importacao.linhas, lerMapeamento());
+  if (convidados.length && !confirm(`Isso vai substituir a lista atual (${convidados.length} convidados, incluindo quem já foi credenciado) por ${novos.length} convidados do arquivo. Continuar?`)) {
+    return;
+  }
+  convidados = novos;
+  importacao = null;          // descarta a planilha da memória: só os 4 campos escolhidos ficam
+  salvarDados();
+  el('modal-mapa').classList.remove('aberto');
+  renderizarTabela();
+}
+
+
+/* Fecha a janela de mapeamento sem importar nada. */
+function cancelarMapeamento() {
+  importacao = null;
+  el('modal-mapa').classList.remove('aberto');
 }
 
 
@@ -370,6 +588,7 @@ function exportarLista() {
     'Nome': c.nome,
     'Sobrenome': c.sobrenome,
     'Empresa': c.empresa,
+    'Nº ingresso': c.ingresso || '',
     'Situação': c.impresso ? 'Credenciado' : 'Não compareceu',
     'Horário': c.hora,
     'Origem': c.origem,
@@ -413,14 +632,23 @@ function renderizarTabela() {
   const corpo = el('corpo-tabela');
   corpo.replaceChildren();
 
+  // Conta quantas vezes cada nome completo aparece, para marcar os repetidos
+  const contagem = {};
+  for (const c of convidados) {
+    const chave = normalizar(`${c.nome} ${c.sobrenome}`);
+    contagem[chave] = (contagem[chave] || 0) + 1;
+  }
+
   const filtrados = convidados
-    .filter((c) => !termo || normalizar(`${c.nome} ${c.sobrenome} ${c.empresa}`).includes(termo))
+    .filter((c) => !termo || normalizar(`${c.nome} ${c.sobrenome} ${c.empresa} ${c.ingresso || ''}`).includes(termo))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 
   for (const c of filtrados) {
     const linha = document.createElement('tr');
+    const tdNome = criar('td', c.nome);
+    if (c.ingresso) tdNome.append(criar('span', c.ingresso, 'ingresso'));
     linha.append(
-      criar('td', c.nome),
+      tdNome,
       criar('td', c.sobrenome),
       criar('td', c.empresa || '(sem empresa)')
     );
@@ -429,6 +657,9 @@ function renderizarTabela() {
     situacao.append(c.impresso
       ? criar('span', `Impresso ${c.hora}`, 'selo selo-impresso')
       : criar('span', 'Aguardando', 'selo selo-aguardando'));
+    if (contagem[normalizar(`${c.nome} ${c.sobrenome}`)] > 1) {
+      situacao.append(criar('span', 'Nome repetido', 'selo selo-repetido'));
+    }
     linha.append(situacao);
 
     const tdEditar = criar('td', undefined, 'col-botao');
@@ -591,7 +822,7 @@ function salvarModal(imprimir) {
     if (mudou) convidado.editado = true;
   } else {
     id = novoId();
-    convidados.push({ id, ...dados, impresso: false, hora: '', origem: 'Adicionado no evento', editado: false });
+    convidados.push({ id, ...dados, ingresso: '', impresso: false, hora: '', origem: 'Adicionado no evento', editado: false });
   }
 
   salvarDados();
@@ -617,6 +848,12 @@ function iniciar() {
   el('botao-adicionar').addEventListener('click', () => abrirModal());
   el('busca').addEventListener('input', renderizarTabela);
 
+  el('mapa-linha').addEventListener('change', montarOpcoesColunas);
+  ['mapa-nome', 'mapa-sobrenome', 'mapa-empresa', 'mapa-ingresso'].forEach((id) => el(id).addEventListener('change', atualizarPreviaMapeamento));
+  el('mapa-importar').addEventListener('click', confirmarImportacao);
+  el('mapa-cancelar').addEventListener('click', cancelarMapeamento);
+  el('mapa-fechar').addEventListener('click', cancelarMapeamento);
+
   el('botao-fechar').addEventListener('click', fecharModal);
   el('botao-cancelar').addEventListener('click', fecharModal);
   el('botao-salvar').addEventListener('click', () => salvarModal(false));
@@ -624,7 +861,9 @@ function iniciar() {
   ['campo-nome', 'campo-sobrenome', 'campo-empresa'].forEach((id) => el(id).addEventListener('input', atualizarPrevia));
 
   document.addEventListener('keydown', (evento) => {
-    if (evento.key === 'Escape' && el('modal').classList.contains('aberto')) fecharModal();
+    if (evento.key !== 'Escape') return;
+    if (el('modal').classList.contains('aberto')) fecharModal();
+    if (el('modal-mapa').classList.contains('aberto')) cancelarMapeamento();
   });
 
   renderizarTabela();
